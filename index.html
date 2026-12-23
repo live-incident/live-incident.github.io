@@ -3769,48 +3769,48 @@ async function exportFiche(){
     // seulement les stations où l'on s'arrête (un intertitre de branche n'est gardé que s'il reste des stations dessous)
     const keep=l=>{const o=[];l.forEach(it=>{if(it&&it.h){o.push(it);return;}if(served(it))o.push(it);});return o.filter((it,i)=>!(it&&it.h)||(o[i+1]&&!o[i+1].h));};
     v1=keep(v1);v2=keep(v2);
-    const W=2480,H=3508,M=150,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
-    const NAVY="#0A0082",RED="#E2001A",GREY="#8A919C",INK="#1B1B3A";
+    // A4 portrait plié en deux : moitié haute = le visuel (paysage), moitié basse = la liste à cocher (paysage)
+    const W=2480,H=3508,H2=H/2,IN=90,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+    const NAVY="#0A0082",GREY="#8A919C",INK="#1B1B3A";
     x.fillStyle="#fff";x.fillRect(0,0,W,H);
-    const F=(w,sz,it)=>(it?"italic ":"")+w+" "+sz+"px Lato,Arial,sans-serif";
-    const fit=(t,max,w,sz)=>{x.font=F(w,sz);while(sz>18&&x.measureText(t).width>max){sz-=2;x.font=F(w,sz);}return sz;};
-    // en-tête : le haut du visuel (logo, mise à jour, plan de la ligne, titre), à l'échelle de la page
-    let y=M*0.6;
-    {setBusy(true);const restore=renderClean();try{const src=els.canvas,cut=Math.min(src.height,Math.max(200,_FICHE_CUT)),IN=70,sc=(W-2*IN)/src.width;
-      x.imageSmoothingQuality="high";x.drawImage(src,0,0,src.width,cut,IN,y,W-2*IN,cut*sc);y+=cut*sc;}finally{restore();setBusy(false);}}
-    // consigne
-    y+=20;x.fillStyle="#EEF1F7";x.beginPath();x.roundRect(M,y,W-2*M,110,22);x.fill();
-    x.fillStyle=INK;x.font=F(700,40);x.fillText("Cochez une case à chaque passage.",M+40,y+68);
-    const cx0=M+40+x.measureText("Cochez une case à chaque passage.").width+40;
-    x.font=F(400,40);x.fillText("Seules les stations desservies sont indiquées.",cx0,y+68);
-    // colonnes
-    y+=170;const G=90,CW=(W-2*M-G)/2,fy=H-M*0.6,rows=Math.max(v1.length,v2.length),RH=Math.min(130,Math.floor((fy-40-(y+200))/Math.max(rows,1)));
-    const BX=Math.round(RH*0.62),BG=Math.round(RH*0.28);
-    const col=(X,lbl,dir,list)=>{
-      x.fillStyle=NAVY;x.beginPath();x.roundRect(X,y,CW,140,20);x.fill();
-      x.fillStyle="#fff";x.font=F(900,56);x.fillText(lbl,X+36,y+64);
-      x.font=F(400,38);fit("direction "+dir,CW-72,400,38);x.fillText("direction "+dir,X+36,y+114);
-      const bx0=X+CW-24-3*BX-2*BG;
-      x.fillStyle=GREY;x.font=F(700,30);x.textAlign="center";
-      for(let k=0;k<3;k++)x.fillText(String(k+1),bx0+k*(BX+BG)+BX/2,y+176);
-      x.textAlign="left";
-      const y0=y+200,sx=X+44;
-      // fond des lignes puis trait de ligne (sous les pastilles), interrompu aux intertitres de branche
-      list.forEach((it,i)=>{const ry=y0+i*RH;if(i%2===0){x.fillStyle="#F6F8FB";x.fillRect(X,ry,CW,RH);}
-        if(i>0&&!(it&&it.h)&&!(list[i-1]&&list[i-1].h)){x.strokeStyle=L.color;x.lineWidth=Math.max(12,RH*0.14);x.lineCap="butt";x.beginPath();x.moveTo(sx,ry-RH/2);x.lineTo(sx,ry+RH/2);x.stroke();}});
-      list.forEach((it,i)=>{
-        const ry=y0+i*RH,mid=ry+RH/2;
-        if(it&&it.h){x.fillStyle=NAVY;x.font=F(900,Math.round(RH*0.42));x.fillText(it.h.toUpperCase(),X+24,mid+RH*0.15);return;}
-        x.fillStyle="#fff";x.strokeStyle=L.color;x.lineWidth=Math.max(9,RH*0.1);x.beginPath();x.arc(sx,mid,RH*0.22,0,7);x.fill();x.stroke();
-        const nx=sx+RH*0.5;
-        x.fillStyle=INK;fit(it,bx0-24-nx,700,Math.min(54,Math.round(RH*0.44)));x.fillText(it,nx,mid+RH*0.13);
-        x.strokeStyle=INK;x.lineWidth=4;x.lineJoin="round";for(let k=0;k<3;k++){x.beginPath();x.roundRect(bx0+k*(BX+BG),mid-BX/2,BX,BX,8);x.stroke();}
-      });
+    const F=(w,sz)=>w+" "+sz+"px Lato,Arial,sans-serif";
+    const fit=(t,max,w,sz)=>{x.font=F(w,sz);while(sz>16&&x.measureText(t).width>max){sz-=2;x.font=F(w,sz);}return sz;};
+    // moitié haute : le visuel entier, à l'échelle
+    {setBusy(true);const restore=renderClean();try{const src=els.canvas,sc=Math.min((W-2*IN)/src.width,(H2-2*IN)/src.height),dw=src.width*sc,dh=src.height*sc,dx=(W-dw)/2,dy=(H2-dh)/2;
+      x.imageSmoothingQuality="high";x.drawImage(src,dx,dy,dw,dh);x.strokeStyle="#D9DFE9";x.lineWidth=3;x.strokeRect(dx,dy,dw,dh);}finally{restore();setBusy(false);}}
+    // pli
+    x.save();x.setLineDash([24,18]);x.strokeStyle="#B4BCC8";x.lineWidth=3;x.beginPath();x.moveTo(0,H2);x.lineTo(W,H2);x.stroke();x.restore();
+    x.font=F(700,30);const pl="PLIEZ ICI",pw=x.measureText(pl).width+40;x.fillStyle="#fff";x.fillRect(W/2-pw/2,H2-24,pw,48);
+    x.fillStyle=GREY;x.textAlign="center";x.textBaseline="middle";x.fillText(pl,W/2,H2+2);x.textAlign="left";x.textBaseline="alphabetic";
+    // moitié basse : la liste
+    let y=H2+IN;
+    x.fillStyle=INK;x.font=F(700,36);const c1="Cochez une case à chaque passage.";x.fillText(c1,IN,y+30);
+    const c1w=x.measureText(c1).width;x.font=F(400,36);x.fillText("Seules les stations desservies sont indiquées.",IN+c1w+30,y+30);
+    y+=70;
+    const G=70,SG=30,CW=(W-2*IN-G)/2,HH=112,y0=y+HH+52,avail=H-IN-y0,rows=Math.max(v1.length,v2.length,1);
+    const nc=rows*56>avail?2:1,per=Math.ceil(rows/nc),RH=Math.min(110,Math.floor(avail/per)),BX=Math.round(RH*0.6),BG=Math.round(RH*0.24);
+    const sub=(X,w,list)=>{
+      const bx0=X+w-18-3*BX-2*BG,sx=X+RH*0.42,nx=sx+RH*0.45;
+      // même taille de nom dans toute la colonne (seuls les noms très longs sont réduits davantage)
+      let fs=Math.min(50,Math.round(RH*0.44));const fl=Math.round(fs*0.78);list.forEach(it=>{if(it&&!it.h)fs=Math.max(fl,Math.min(fs,fit(it,bx0-18-nx,700,fs)));});
+      x.fillStyle=GREY;x.font=F(700,26);x.textAlign="center";for(let k=0;k<3;k++)x.fillText(String(k+1),bx0+k*(BX+BG)+BX/2,y0-16);x.textAlign="left";
+      list.forEach((it,i)=>{const ry=y0+i*RH;if(i%2===0){x.fillStyle="#F6F8FB";x.fillRect(X,ry,w,RH);}
+        if(i>0&&!(it&&it.h)&&!(list[i-1]&&list[i-1].h)){x.strokeStyle=L.color;x.lineWidth=Math.max(10,RH*0.14);x.lineCap="butt";x.beginPath();x.moveTo(sx,ry-RH/2);x.lineTo(sx,ry+RH/2);x.stroke();}});
+      list.forEach((it,i)=>{const mid=y0+i*RH+RH/2;
+        if(it&&it.h){x.fillStyle=NAVY;fit(it.h.toUpperCase(),w-36,900,Math.round(RH*0.4));x.fillText(it.h.toUpperCase(),X+18,mid+RH*0.14);return;}
+        x.fillStyle="#fff";x.strokeStyle=L.color;x.lineWidth=Math.max(7,RH*0.1);x.beginPath();x.arc(sx,mid,RH*0.22,0,7);x.fill();x.stroke();
+        x.fillStyle=INK;fit(it,bx0-18-nx,700,fs);x.fillText(it,nx,mid+RH*0.14);
+        x.strokeStyle=INK;x.lineWidth=4;x.lineJoin="round";for(let k=0;k<3;k++){x.beginPath();x.roundRect(bx0+k*(BX+BG),mid-BX/2,BX,BX,7);x.stroke();}});
     };
-    col(M,"VOIE 1",d1,v1);col(M+CW+G,"VOIE 2",d2,v2);
+    const col=(X,lbl,dir,list)=>{
+      x.fillStyle=NAVY;x.beginPath();x.roundRect(X,y,CW,HH,18);x.fill();
+      x.fillStyle="#fff";x.font=F(900,48);x.fillText(lbl,X+30,y+52);fit("direction "+dir,CW-60,400,32);x.fillText("direction "+dir,X+30,y+94);
+      if(nc===1)sub(X,CW,list);else{const w=(CW-SG)/2;sub(X,w,list.slice(0,per));sub(X+w+SG,w,list.slice(per));}
+    };
+    col(IN,"VOIE 1",d1,v1);col(IN+CW+G,"VOIE 2",d2,v2);
     const blob=await new Promise(r=>c.toBlob(r,"image/png"));if(!blob)throw new Error("image");
     const u=URL.createObjectURL(blob);triggerDownload(u,exportName().replace(/\.png$/,"_fiche-conducteur.png"));setTimeout(()=>URL.revokeObjectURL(u),60000);
-    toast("Fiche conducteur téléchargée (A4).");
+    toast("Fiche conducteur téléchargée : A4 à plier en deux.");
   }catch(e){toast("Impossible de créer la fiche conducteur.");}
   finally{btn.disabled=false;}
 }

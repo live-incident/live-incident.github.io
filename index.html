@@ -3751,6 +3751,7 @@ $("shShare").addEventListener("click",async()=>{
 $("btnPrev").addEventListener("click",()=>goStep(step-1));
 $("dlBtn").addEventListener("click",()=>{if(!exporting)exportImage();});
 /* ── Fiche conducteur (stations fermées) : A4 à imprimer, ordre de passage par voie, 3 cases par station desservie ── */
+let _FICHE_CUT=0; // bas du titre sur le visuel : la fiche conducteur reprend le haut du visuel jusque-là
 function ficheSync(){const m=curModel();$("ficheZone").hidden=!(m&&(m.kind==="closed"||m.kind==="served"));$("ficheBtn").disabled=!!firstBlock(3);}
 async function exportFiche(){
   const m=curModel(),L=LINES[currentLineId];if(!m||!L)return;
@@ -3773,24 +3774,17 @@ async function exportFiche(){
     x.fillStyle="#fff";x.fillRect(0,0,W,H);
     const F=(w,sz,it)=>(it?"italic ":"")+w+" "+sz+"px Lato,Arial,sans-serif";
     const fit=(t,max,w,sz)=>{x.font=F(w,sz);while(sz>18&&x.measureText(t).width>max){sz-=2;x.font=F(w,sz);}return sz;};
-    // en-tête
-    let lx=M;
-    if(LINE_LOGOS[currentLineId]){try{const im=await loadImg(LINE_LOGOS[currentLineId]);x.drawImage(im,M,M,210,210);lx=M+250;}catch(e){}}
-    else{x.fillStyle=L.color;x.beginPath();x.arc(M+105,M+105,105,0,7);x.fill();x.fillStyle=inkOn(L.color);x.font=F(900,110);x.textAlign="center";x.textBaseline="middle";x.fillText(currentLineId,M+105,M+110);lx=M+250;}
-    x.textAlign="left";x.textBaseline="alphabetic";
-    x.fillStyle=NAVY;x.font=F(900,96);x.fillText("Fiche conducteur",lx,M+95);
-    const tt=(els.titre.value||m.v).replace(/\s+/g," ").trim();
-    x.fillStyle=INK;fit("Ligne "+currentLineId+" · "+tt,W-M-lx,700,54);x.fillText("Ligne "+currentLineId+" · "+tt,lx,M+170);
-    const d=new Date(),p=n=>String(n).padStart(2,"0");
-    x.fillStyle=GREY;x.font=F(400,40);x.fillText("Établie le "+p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+d.getFullYear()+" à "+p(d.getHours())+":"+p(d.getMinutes()),lx,M+228);
-    try{const lg=await loadImg("live_incident_transparent.png");const lh=150,lw=lg.width*lh/lg.height;x.drawImage(lg,W-M-lw,M+20,lw,lh);}catch(e){}
+    // en-tête : le haut du visuel (logo, mise à jour, plan de la ligne, titre), à l'échelle de la page
+    let y=M*0.6;
+    {setBusy(true);const restore=renderClean();try{const src=els.canvas,cut=Math.min(src.height,Math.max(200,_FICHE_CUT)),IN=70,sc=(W-2*IN)/src.width;
+      x.imageSmoothingQuality="high";x.drawImage(src,0,0,src.width,cut,IN,y,W-2*IN,cut*sc);y+=cut*sc;}finally{restore();setBusy(false);}}
     // consigne
-    let y=M+300;x.fillStyle="#EEF1F7";x.beginPath();x.roundRect(M,y,W-2*M,110,22);x.fill();
+    y+=20;x.fillStyle="#EEF1F7";x.beginPath();x.roundRect(M,y,W-2*M,110,22);x.fill();
     x.fillStyle=INK;x.font=F(700,40);x.fillText("Cochez une case à chaque passage.",M+40,y+68);
     const cx0=M+40+x.measureText("Cochez une case à chaque passage.").width+40;
     x.font=F(400,40);x.fillText("Seules les stations desservies sont indiquées.",cx0,y+68);
     // colonnes
-    y+=170;const G=90,CW=(W-2*M-G)/2,FOOT=230,fy=H-M-FOOT+60,rows=Math.max(v1.length,v2.length),RH=Math.min(130,Math.floor((fy-40-(y+200))/Math.max(rows,1)));
+    y+=170;const G=90,CW=(W-2*M-G)/2,fy=H-M*0.6,rows=Math.max(v1.length,v2.length),RH=Math.min(130,Math.floor((fy-40-(y+200))/Math.max(rows,1)));
     const BX=Math.round(RH*0.62),BG=Math.round(RH*0.28);
     const col=(X,lbl,dir,list)=>{
       x.fillStyle=NAVY;x.beginPath();x.roundRect(X,y,CW,140,20);x.fill();
@@ -3814,10 +3808,6 @@ async function exportFiche(){
       });
     };
     col(M,"VOIE 1",d1,v1);col(M+CW+G,"VOIE 2",d2,v2);
-    // pied de page
-    x.strokeStyle="#D9DFE9";x.lineWidth=3;x.beginPath();x.moveTo(M,fy);x.lineTo(W-M,fy);x.stroke();
-    x.fillStyle=INK;x.font=F(700,42);x.fillText("Conducteur :",M,fy+100);x.fillText("Train n° :",M+1300,fy+100);
-    x.strokeStyle=GREY;x.lineWidth=3;x.beginPath();x.moveTo(M+270,fy+104);x.lineTo(M+1200,fy+104);x.moveTo(M+1510,fy+104);x.lineTo(W-M,fy+104);x.stroke();
     const blob=await new Promise(r=>c.toBlob(r,"image/png"));if(!blob)throw new Error("image");
     const u=URL.createObjectURL(blob);triggerDownload(u,exportName().replace(/\.png$/,"_fiche-conducteur.png"));setTimeout(()=>URL.revokeObjectURL(u),60000);
     toast("Fiche conducteur téléchargée (A4).");
@@ -5893,6 +5883,7 @@ function _drawPass(){
   textOver={titre:false,infos:false};
   if(titleFmt.frame)yB+=(/^m:/.test(titleFmt.frame)?30:22)*SCALE;
   const _TB=drawTitleBlock(titleRich||plainToRich(titre||""),yB,_ts,_maxTW-(titleFmt.frame?90*SCALE:0));
+  _FICHE_CUT=_TB?_TB.bottom+30*SCALE:_ty0;
   if(_TB){_tbw=_TB.w;yB=_TB.bottom+40*_TB.k+(titleFmt.frame?(/^m:/.test(titleFmt.frame)?30:22)*SCALE:0);textOver.titre=_TB.small?"small":false;
     drawFrameBox(titleFmt.frame,W/2-_TB.cw/2,_TB.top-6*SCALE,_TB.cw,_TB.bottom-_TB.top+12*SCALE);}
   ctx.restore();

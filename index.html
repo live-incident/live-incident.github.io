@@ -1871,6 +1871,10 @@
           <h2 class="sec">Image</h2>
           <button class="btn diff-dl" id="dlBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Télécharger l'image</button>
           <p class="note diff-gen">Fichier PNG en 4K (3840 × 2160 px).</p>
+          <div id="ficheZone" hidden>
+            <button class="btn diff-dl" id="ficheBtn" type="button" style="margin-top:12px"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8.5l1.5 1.5L12 7.5M8 14.5l1.5 1.5L12 13.5M14.5 9h2M14.5 15h2"/></svg>Fiche conducteur à cocher</button>
+            <p class="note diff-gen">Format A4 à imprimer : stations dans l'ordre de passage, voie 1 et voie 2, 3 cases par station.</p>
+          </div>
         </div>
         <button class="hm-logout ed-logout" id="edLogout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg>Se déconnecter</button>
       </div>
@@ -3368,7 +3372,7 @@ function renderStep(){
   setHint(v.block[0]||"");
   if(step===2){updateStep2Texts();updateTextHints();refreshInterDropdown();altVisible();}
   {const st=$("imgStrip");if(st)st.classList.toggle("hidden",step!==2);updateSelBar();}
-  if(step===4){renderRecap();diffLineRefresh();}
+  if(step===4){renderRecap();diffLineRefresh();ficheSync();}
   updateStep1UI();updateTopCtx();
   $("topTitle").textContent=(curModel()&&view==="app")?curModel().label:"";
   fitEditor();
@@ -3408,7 +3412,7 @@ function afterChange(){
   updateThermo();
   const v=validate(step);
   $("btnNext").disabled=step===4?false:(v.block.length>0||exporting);
-  if(step===4)$("dlBtn").disabled=v.block.length>0||exporting;
+  if(step===4){$("dlBtn").disabled=v.block.length>0||exporting;ficheSync();}
   setHint(v.block[0]||"");
   if(step===1)renderStepperOnly();
   if(step===2&&typeof altVisible==="function")altVisible();
@@ -3746,6 +3750,82 @@ $("shShare").addEventListener("click",async()=>{
 /* ── Barre de navigation, accueil, historique ─────────────────────────── */
 $("btnPrev").addEventListener("click",()=>goStep(step-1));
 $("dlBtn").addEventListener("click",()=>{if(!exporting)exportImage();});
+/* ── Fiche conducteur (stations fermées) : A4 à imprimer, ordre de passage par voie, 3 cases par station desservie ── */
+function ficheSync(){const m=curModel();$("ficheZone").hidden=!(m&&(m.kind==="closed"||m.kind==="served"));$("ficheBtn").disabled=!!firstBlock(3);}
+async function exportFiche(){
+  const m=curModel(),L=LINES[currentLineId];if(!m||!L)return;
+  const btn=$("ficheBtn");btn.disabled=true;
+  try{
+    await ensureFonts();
+    const served=st=>m.kind==="served"?selectedStations.has(st):!selectedStations.has(st);
+    // ordre de passage : voie 1 de gauche à droite sur le plan, voie 2 en sens inverse
+    let v1=[],v2=[],d1,d2;
+    if(L.fork){const f=L.fork,eA=f.branchA[f.branchA.length-1],eB=f.branchB[f.branchB.length-1],t0=f.trunk[0];
+      const out=[...f.trunk,{h:"Branche vers "+eA},...f.branchA,{h:"Branche vers "+eB},...f.branchB];
+      const back=[{h:"Depuis "+eA},...[...f.branchA].reverse(),{h:"Depuis "+eB},...[...f.branchB].reverse(),{h:"Tronc commun"},...[...f.trunk].reverse()];
+      if(L.forkLeft){v1=back;v2=out;d1=t0;d2=eA+" / "+eB;}else{v1=out;v2=back;d1=eA+" / "+eB;d2=t0;}
+    }else{v1=[...L.stations];v2=[...L.stations].reverse();d1=L.stations[L.stations.length-1];d2=L.stations[0];}
+    const W=2480,H=3508,M=150,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+    const NAVY="#0A0082",RED="#E2001A",GREY="#8A919C",INK="#1B1B3A";
+    x.fillStyle="#fff";x.fillRect(0,0,W,H);
+    const F=(w,sz,it)=>(it?"italic ":"")+w+" "+sz+"px Lato,Arial,sans-serif";
+    const fit=(t,max,w,sz)=>{x.font=F(w,sz);while(sz>18&&x.measureText(t).width>max){sz-=2;x.font=F(w,sz);}return sz;};
+    // en-tête
+    let lx=M;
+    if(LINE_LOGOS[currentLineId]){try{const im=await loadImg(LINE_LOGOS[currentLineId]);x.drawImage(im,M,M,210,210);lx=M+250;}catch(e){}}
+    else{x.fillStyle=L.color;x.beginPath();x.arc(M+105,M+105,105,0,7);x.fill();x.fillStyle=inkOn(L.color);x.font=F(900,110);x.textAlign="center";x.textBaseline="middle";x.fillText(currentLineId,M+105,M+110);lx=M+250;}
+    x.textAlign="left";x.textBaseline="alphabetic";
+    x.fillStyle=NAVY;x.font=F(900,96);x.fillText("Fiche conducteur",lx,M+95);
+    const tt=(els.titre.value||m.v).replace(/\s+/g," ").trim();
+    x.fillStyle=INK;fit("Ligne "+currentLineId+" · "+tt,W-M-lx,700,54);x.fillText("Ligne "+currentLineId+" · "+tt,lx,M+170);
+    const d=new Date(),p=n=>String(n).padStart(2,"0");
+    x.fillStyle=GREY;x.font=F(400,40);x.fillText("Établie le "+p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+d.getFullYear()+" à "+p(d.getHours())+":"+p(d.getMinutes()),lx,M+228);
+    try{const lg=await loadImg("live_incident_transparent.png");const lh=150,lw=lg.width*lh/lg.height;x.drawImage(lg,W-M-lw,M+20,lw,lh);}catch(e){}
+    // consigne
+    let y=M+300;x.fillStyle="#EEF1F7";x.beginPath();x.roundRect(M,y,W-2*M,110,22);x.fill();
+    x.fillStyle=INK;x.font=F(700,40);x.fillText("Cochez une case à chaque passage.",M+40,y+68);
+    const cx0=M+40+x.measureText("Cochez une case à chaque passage.").width+60;
+    x.strokeStyle=RED;x.lineWidth=8;x.lineCap="round";x.beginPath();x.moveTo(cx0,y+38);x.lineTo(cx0+30,y+68);x.moveTo(cx0+30,y+38);x.lineTo(cx0,y+68);x.stroke();
+    x.fillStyle=INK;x.font=F(400,40);x.fillText("Sans arrêt (station non desservie)",cx0+56,y+68);
+    // colonnes
+    y+=170;const G=90,CW=(W-2*M-G)/2,FOOT=230,fy=H-M-FOOT+60,rows=Math.max(v1.length,v2.length),RH=Math.min(92,Math.floor((fy-40-(y+200))/rows));
+    const BX=Math.round(RH*0.62),BG=Math.round(RH*0.28);
+    const col=(X,lbl,dir,list)=>{
+      x.fillStyle=NAVY;x.beginPath();x.roundRect(X,y,CW,140,20);x.fill();
+      x.fillStyle="#fff";x.font=F(900,56);x.fillText(lbl,X+36,y+64);
+      x.font=F(400,38);fit("direction "+dir,CW-72,400,38);x.fillText("direction "+dir,X+36,y+114);
+      const bx0=X+CW-24-3*BX-2*BG;
+      x.fillStyle=GREY;x.font=F(700,30);x.textAlign="center";
+      for(let k=0;k<3;k++)x.fillText(String(k+1),bx0+k*(BX+BG)+BX/2,y+176);
+      x.textAlign="left";
+      const y0=y+200,sx=X+44;
+      // fond des lignes puis trait de ligne (sous les pastilles), interrompu aux intertitres de branche
+      list.forEach((it,i)=>{const ry=y0+i*RH;if(i%2===0){x.fillStyle="#F6F8FB";x.fillRect(X,ry,CW,RH);}
+        if(i>0&&!(it&&it.h)&&!(list[i-1]&&list[i-1].h)){x.strokeStyle=L.color;x.lineWidth=12;x.lineCap="butt";x.beginPath();x.moveTo(sx,ry-RH/2);x.lineTo(sx,ry+RH/2);x.stroke();}});
+      list.forEach((it,i)=>{
+        const ry=y0+i*RH,mid=ry+RH/2;
+        if(it&&it.h){x.fillStyle=NAVY;x.font=F(900,Math.round(RH*0.42));x.fillText(it.h.toUpperCase(),X+24,mid+RH*0.15);return;}
+        const ok=served(it);
+        if(ok){x.fillStyle="#fff";x.strokeStyle=L.color;x.lineWidth=9;x.beginPath();x.arc(sx,mid,RH*0.24,0,7);x.fill();x.stroke();}
+        else{x.fillStyle="#fff";x.beginPath();x.arc(sx,mid,RH*0.26,0,7);x.fill();const r=RH*0.17;x.strokeStyle=RED;x.lineWidth=7;x.lineCap="round";x.beginPath();x.moveTo(sx-r,mid-r);x.lineTo(sx+r,mid+r);x.moveTo(sx+r,mid-r);x.lineTo(sx-r,mid+r);x.stroke();}
+        const nx=sx+RH*0.55,maxW=(ok?bx0-24:X+CW-24-260)-nx;
+        x.fillStyle=ok?INK:GREY;fit(it,maxW,ok?700:400,Math.round(RH*(ok?0.44:0.38)));x.fillText(it,nx,mid+RH*0.15);
+        if(ok){x.strokeStyle=INK;x.lineWidth=4;x.lineJoin="round";for(let k=0;k<3;k++){x.beginPath();x.roundRect(bx0+k*(BX+BG),mid-BX/2,BX,BX,6);x.stroke();}}
+        else{x.fillStyle=GREY;x.font=F(400,Math.round(RH*0.34),true);x.textAlign="right";x.fillText("sans arrêt",X+CW-30,mid+RH*0.12);x.textAlign="left";}
+      });
+    };
+    col(M,"VOIE 1",d1,v1);col(M+CW+G,"VOIE 2",d2,v2);
+    // pied de page
+    x.strokeStyle="#D9DFE9";x.lineWidth=3;x.beginPath();x.moveTo(M,fy);x.lineTo(W-M,fy);x.stroke();
+    x.fillStyle=INK;x.font=F(700,42);x.fillText("Conducteur :",M,fy+100);x.fillText("Train n° :",M+1300,fy+100);
+    x.strokeStyle=GREY;x.lineWidth=3;x.beginPath();x.moveTo(M+270,fy+104);x.lineTo(M+1200,fy+104);x.moveTo(M+1510,fy+104);x.lineTo(W-M,fy+104);x.stroke();
+    const blob=await new Promise(r=>c.toBlob(r,"image/png"));if(!blob)throw new Error("image");
+    const u=URL.createObjectURL(blob);triggerDownload(u,exportName().replace(/\.png$/,"_fiche-conducteur.png"));setTimeout(()=>URL.revokeObjectURL(u),60000);
+    toast("Fiche conducteur téléchargée (A4).");
+  }catch(e){toast("Impossible de créer la fiche conducteur.");}
+  finally{btn.disabled=false;}
+}
+$("ficheBtn").addEventListener("click",exportFiche);
 $("btnHome").addEventListener("click",toHome);
 $("btnNext").addEventListener("click",()=>{
   if(step===4){toHome();return;}

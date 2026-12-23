@@ -3765,6 +3765,9 @@ async function exportFiche(){
       const back=[{h:"Depuis "+eA},...[...f.branchA].reverse(),{h:"Depuis "+eB},...[...f.branchB].reverse(),{h:"Tronc commun"},...[...f.trunk].reverse()];
       if(L.forkLeft){v1=back;v2=out;d1=t0;d2=eA+" / "+eB;}else{v1=out;v2=back;d1=eA+" / "+eB;d2=t0;}
     }else{v1=[...L.stations];v2=[...L.stations].reverse();d1=L.stations[L.stations.length-1];d2=L.stations[0];}
+    // seulement les stations où l'on s'arrête (un intertitre de branche n'est gardé que s'il reste des stations dessous)
+    const keep=l=>{const o=[];l.forEach(it=>{if(it&&it.h){o.push(it);return;}if(served(it))o.push(it);});return o.filter((it,i)=>!(it&&it.h)||(o[i+1]&&!o[i+1].h));};
+    v1=keep(v1);v2=keep(v2);
     const W=2480,H=3508,M=150,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
     const NAVY="#0A0082",RED="#E2001A",GREY="#8A919C",INK="#1B1B3A";
     x.fillStyle="#fff";x.fillRect(0,0,W,H);
@@ -3784,11 +3787,10 @@ async function exportFiche(){
     // consigne
     let y=M+300;x.fillStyle="#EEF1F7";x.beginPath();x.roundRect(M,y,W-2*M,110,22);x.fill();
     x.fillStyle=INK;x.font=F(700,40);x.fillText("Cochez une case à chaque passage.",M+40,y+68);
-    const cx0=M+40+x.measureText("Cochez une case à chaque passage.").width+60;
-    x.strokeStyle=RED;x.lineWidth=8;x.lineCap="round";x.beginPath();x.moveTo(cx0,y+38);x.lineTo(cx0+30,y+68);x.moveTo(cx0+30,y+38);x.lineTo(cx0,y+68);x.stroke();
-    x.fillStyle=INK;x.font=F(400,40);x.fillText("Sans arrêt (station non desservie)",cx0+56,y+68);
+    const cx0=M+40+x.measureText("Cochez une case à chaque passage.").width+40;
+    x.font=F(400,40);x.fillText("Seules les stations desservies sont indiquées.",cx0,y+68);
     // colonnes
-    y+=170;const G=90,CW=(W-2*M-G)/2,FOOT=230,fy=H-M-FOOT+60,rows=Math.max(v1.length,v2.length),RH=Math.min(92,Math.floor((fy-40-(y+200))/rows));
+    y+=170;const G=90,CW=(W-2*M-G)/2,FOOT=230,fy=H-M-FOOT+60,rows=Math.max(v1.length,v2.length),RH=Math.min(130,Math.floor((fy-40-(y+200))/Math.max(rows,1)));
     const BX=Math.round(RH*0.62),BG=Math.round(RH*0.28);
     const col=(X,lbl,dir,list)=>{
       x.fillStyle=NAVY;x.beginPath();x.roundRect(X,y,CW,140,20);x.fill();
@@ -3801,17 +3803,14 @@ async function exportFiche(){
       const y0=y+200,sx=X+44;
       // fond des lignes puis trait de ligne (sous les pastilles), interrompu aux intertitres de branche
       list.forEach((it,i)=>{const ry=y0+i*RH;if(i%2===0){x.fillStyle="#F6F8FB";x.fillRect(X,ry,CW,RH);}
-        if(i>0&&!(it&&it.h)&&!(list[i-1]&&list[i-1].h)){x.strokeStyle=L.color;x.lineWidth=12;x.lineCap="butt";x.beginPath();x.moveTo(sx,ry-RH/2);x.lineTo(sx,ry+RH/2);x.stroke();}});
+        if(i>0&&!(it&&it.h)&&!(list[i-1]&&list[i-1].h)){x.strokeStyle=L.color;x.lineWidth=Math.max(12,RH*0.14);x.lineCap="butt";x.beginPath();x.moveTo(sx,ry-RH/2);x.lineTo(sx,ry+RH/2);x.stroke();}});
       list.forEach((it,i)=>{
         const ry=y0+i*RH,mid=ry+RH/2;
         if(it&&it.h){x.fillStyle=NAVY;x.font=F(900,Math.round(RH*0.42));x.fillText(it.h.toUpperCase(),X+24,mid+RH*0.15);return;}
-        const ok=served(it);
-        if(ok){x.fillStyle="#fff";x.strokeStyle=L.color;x.lineWidth=9;x.beginPath();x.arc(sx,mid,RH*0.24,0,7);x.fill();x.stroke();}
-        else{x.fillStyle="#fff";x.beginPath();x.arc(sx,mid,RH*0.26,0,7);x.fill();const r=RH*0.17;x.strokeStyle=RED;x.lineWidth=7;x.lineCap="round";x.beginPath();x.moveTo(sx-r,mid-r);x.lineTo(sx+r,mid+r);x.moveTo(sx+r,mid-r);x.lineTo(sx-r,mid+r);x.stroke();}
-        const nx=sx+RH*0.55,maxW=(ok?bx0-24:X+CW-24-260)-nx;
-        x.fillStyle=ok?INK:GREY;fit(it,maxW,ok?700:400,Math.round(RH*(ok?0.44:0.38)));x.fillText(it,nx,mid+RH*0.15);
-        if(ok){x.strokeStyle=INK;x.lineWidth=4;x.lineJoin="round";for(let k=0;k<3;k++){x.beginPath();x.roundRect(bx0+k*(BX+BG),mid-BX/2,BX,BX,6);x.stroke();}}
-        else{x.fillStyle=GREY;x.font=F(400,Math.round(RH*0.34),true);x.textAlign="right";x.fillText("sans arrêt",X+CW-30,mid+RH*0.12);x.textAlign="left";}
+        x.fillStyle="#fff";x.strokeStyle=L.color;x.lineWidth=Math.max(9,RH*0.1);x.beginPath();x.arc(sx,mid,RH*0.22,0,7);x.fill();x.stroke();
+        const nx=sx+RH*0.5;
+        x.fillStyle=INK;fit(it,bx0-24-nx,700,Math.min(54,Math.round(RH*0.44)));x.fillText(it,nx,mid+RH*0.13);
+        x.strokeStyle=INK;x.lineWidth=4;x.lineJoin="round";for(let k=0;k<3;k++){x.beginPath();x.roundRect(bx0+k*(BX+BG),mid-BX/2,BX,BX,8);x.stroke();}
       });
     };
     col(M,"VOIE 1",d1,v1);col(M+CW+G,"VOIE 2",d2,v2);
